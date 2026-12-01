@@ -1,0 +1,13 @@
+{
+  "name": "KANDENGUE SCHOOL",
+  "short_name": "Kandengue",
+  "description": "A escola mais próxima das famílias.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F3F6FA",
+  "theme_color": "#153F75",
+  "lang": "pt-AO",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
