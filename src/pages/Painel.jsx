@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase.js'
-import Academia from '../components/Academia.jsx'
+import AreaAluno from '../components/AreaAluno.jsx'
+import AreaAdmin from '../components/AreaAdmin.jsx'
+import AreaProfessor from '../components/AreaProfessor.jsx'
+import AreaEncarregado from '../components/AreaEncarregado.jsx'
 
 const NOMES_PAPEL = {
   admin: 'Administração',
@@ -8,23 +11,38 @@ const NOMES_PAPEL = {
   guardian: 'Encarregado de educação',
 }
 
+function Bloco({ children }) {
+  return (
+    <section className="block">
+      <div className="container">{children}</div>
+    </section>
+  )
+}
+
 export default function Painel({ utilizador }) {
   const [vinculos, setVinculos] = useState([])
-  const [alunoLigado, setAlunoLigado] = useState(null)
+  const [aluno, setAluno] = useState(null)
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState('')
 
   const carregar = useCallback(async () => {
     setCarregando(true)
     setErro('')
-    const [membros, aluno] = await Promise.all([
-      supabase.from('school_members').select('role, validated, school_id, schools(name)').eq('user_id', utilizador.id),
-      supabase.from('students').select('id, full_name, school_id').eq('user_id', utilizador.id).maybeSingle(),
+    const [membros, alunoRes] = await Promise.all([
+      supabase
+        .from('school_members')
+        .select('role, validated, school_id, schools(name)')
+        .eq('user_id', utilizador.id),
+      supabase
+        .from('students')
+        .select('id, full_name, school_id')
+        .eq('user_id', utilizador.id)
+        .maybeSingle(),
     ])
     if (membros.error) setErro(membros.error.message)
-    else if (aluno.error) setErro(aluno.error.message)
+    else if (alunoRes.error) setErro(alunoRes.error.message)
     setVinculos(membros.data ?? [])
-    setAlunoLigado(aluno.data ?? null)
+    setAluno(alunoRes.data ?? null)
     setCarregando(false)
   }, [utilizador.id])
 
@@ -40,58 +58,82 @@ export default function Painel({ utilizador }) {
         if (error) console.error(error.message)
       })
     carregar()
-  }, [utilizador.id, utilizador.user_metadata, carregar])
+  }, [utilizador.id, carregar])
 
   if (carregando) {
-    return (
-      <section className="block"><div className="container"><p className="section-sub">A carregar...</p></div></section>
-    )
+    return <Bloco><p className="section-sub">A carregar...</p></Bloco>
   }
 
   if (erro) {
-    return (
-      <section className="block"><div className="container"><p className="feedback errado">{erro}</p></div></section>
-    )
+    return <Bloco><p className="feedback errado">{erro}</p></Bloco>
   }
 
-  if (alunoLigado) {
+  if (aluno) {
     return (
-      <section className="block">
-        <div className="container">
-          <h2 className="section-title">Área do aluno</h2>
-          <p className="section-sub">{alunoLigado.full_name}</p>
-          <Academia />
-        </div>
-      </section>
+      <Bloco>
+        <h2 className="section-title">Área do aluno</h2>
+        <AreaAluno aluno={aluno} />
+      </Bloco>
     )
   }
 
   if (vinculos.length === 0) {
     return (
-      <section className="block">
-        <div className="container">
-          <CriarEscola utilizador={utilizador} onCriada={carregar} />
-        </div>
-      </section>
+      <Bloco>
+        <EntrarComCodigo onLigado={carregar} />
+        <CriarEscola utilizador={utilizador} onCriada={carregar} />
+      </Bloco>
     )
   }
 
   return (
-    <section className="block">
-      <div className="container">
-        <h2 className="section-title">Painel</h2>
-        {vinculos.map((v) => (
-          <div key={`${v.school_id}-${v.role}`} className="painel-bloco">
-            <h3>{v.schools?.name}</h3>
-            <p className="section-sub">
-              {NOMES_PAPEL[v.role]}
-              {!v.validated && ' · a aguardar validação pela escola'}
-            </p>
-            {v.validated && <AreaEscola escolaId={v.school_id} papel={v.role} />}
-          </div>
-        ))}
+    <Bloco>
+      {vinculos.map((v) => (
+        <div key={`${v.school_id}-${v.role}`} className="painel-bloco">
+          <h2 className="section-title">{v.schools?.name}</h2>
+          <p className="section-sub">
+            {NOMES_PAPEL[v.role]}
+            {!v.validated && ' · a aguardar validação'}
+          </p>
+          {v.validated && <AreaDoPapel papel={v.role} escolaId={v.school_id} utilizador={utilizador} />}
+        </div>
+      ))}
+    </Bloco>
+  )
+}
+
+function AreaDoPapel({ papel, escolaId, utilizador }) {
+  if (papel === 'admin') return <AreaAdmin escolaId={escolaId} />
+  if (papel === 'teacher') return <AreaProfessor escolaId={escolaId} userId={utilizador.id} />
+  if (papel === 'guardian') return <AreaEncarregado />
+  return null
+}
+
+function EntrarComCodigo({ onLigado }) {
+  const [codigo, setCodigo] = useState('')
+  const [erro, setErro] = useState('')
+  const [aCarregar, setACarregar] = useState(false)
+
+  async function entrar(e) {
+    e.preventDefault()
+    setErro('')
+    setACarregar(true)
+    const { error } = await supabase.rpc('claim_invite', { p_code: codigo.trim().toUpperCase() })
+    setACarregar(false)
+    if (error) setErro(error.message)
+    else onLigado()
+  }
+
+  return (
+    <form className="exercicio" onSubmit={entrar}>
+      <h2 className="section-title">Tem um código de convite?</h2>
+      <p className="section-sub">Peça à escola o código para o seu perfil (professor, encarregado ou aluno).</p>
+      <input className="campo" placeholder="Código" value={codigo} onChange={(e) => setCodigo(e.target.value)} required />
+      <div className="resposta-linha">
+        <button className="btn btn-primary" type="submit" disabled={aCarregar}>Entrar com código</button>
       </div>
-    </section>
+      {erro && <p className="feedback errado">{erro}</p>}
+    </form>
   )
 }
 
@@ -103,9 +145,7 @@ function CriarEscola({ utilizador, onCriada }) {
     e.preventDefault()
     setErro('')
     const id = crypto.randomUUID()
-    const { error: erroEscola } = await supabase
-      .from('schools')
-      .insert({ id, name: nome.trim() })
+    const { error: erroEscola } = await supabase.from('schools').insert({ id, name: nome.trim() })
     if (erroEscola) return setErro(erroEscola.message)
 
     const { error: erroMembro } = await supabase
@@ -119,76 +159,12 @@ function CriarEscola({ utilizador, onCriada }) {
   return (
     <form className="exercicio" onSubmit={criar}>
       <h2 className="section-title">Registar a sua escola</h2>
-      <p className="section-sub">Ainda não está ligado a nenhuma escola. Crie a escola para administrá-la.</p>
+      <p className="section-sub">Crie a escola para a administrar. Quem for o primeiro a criar fica como administrador.</p>
       <input className="campo" placeholder="Nome da escola" value={nome} onChange={(e) => setNome(e.target.value)} required />
       <div className="resposta-linha">
         <button className="btn btn-primary" type="submit">Criar escola</button>
       </div>
       {erro && <p className="feedback errado">{erro}</p>}
     </form>
-  )
-}
-
-function AreaEscola({ escolaId, papel }) {
-  const [alunos, setAlunos] = useState([])
-  const [nome, setNome] = useState('')
-  const [dataNascimento, setDataNascimento] = useState('')
-  const [mensagem, setMensagem] = useState('')
-
-  const carregarAlunos = useCallback(async () => {
-    const { data, error } = await supabase
-      .from('students')
-      .select('id, full_name, birth_date')
-      .eq('school_id', escolaId)
-      .order('full_name')
-    if (error) setMensagem(error.message)
-    else setAlunos(data ?? [])
-  }, [escolaId])
-
-  useEffect(() => {
-    carregarAlunos()
-  }, [carregarAlunos])
-
-  async function adicionarAluno(e) {
-    e.preventDefault()
-    const { error } = await supabase.from('students').insert({
-      school_id: escolaId,
-      full_name: nome.trim(),
-      birth_date: dataNascimento || null,
-    })
-    if (error) {
-      setMensagem(error.message)
-    } else {
-      setNome('')
-      setDataNascimento('')
-      setMensagem('')
-      carregarAlunos()
-    }
-  }
-
-  return (
-    <div>
-      {papel === 'admin' && (
-        <form className="form-linha" onSubmit={adicionarAluno}>
-          <input className="campo" placeholder="Nome do aluno" value={nome} onChange={(e) => setNome(e.target.value)} required />
-          <input className="campo" type="date" value={dataNascimento} onChange={(e) => setDataNascimento(e.target.value)} />
-          <button className="btn btn-primary" type="submit">Registar aluno</button>
-        </form>
-      )}
-      <h4>Alunos</h4>
-      {alunos.length === 0 ? (
-        <p className="section-sub">Ainda não há alunos visíveis para si.</p>
-      ) : (
-        <ul className="lista">
-          {alunos.map((a) => (
-            <li key={a.id}>{a.full_name}{a.birth_date ? ` · ${a.birth_date}` : ''}</li>
-          ))}
-        </ul>
-      )}
-      {mensagem && <p className="feedback errado">{mensagem}</p>}
-      <p className="nota-educativa">
-        Turmas, notas, presenças e propinas serão ligadas nas fases seguintes.
-      </p>
-    </div>
   )
 }

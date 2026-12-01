@@ -264,3 +264,8 @@ section[id] {
 .nota-educativa { text-align: center; color: var(--texto-suave); font-size: 0.9rem; margin-top: 24px; }
 button.btn { font-family: inherit; }
 button.btn:disabled { opacity: 0.6; cursor: default; }
+
+/* Fase 3 */
+.sub-titulo { color: var(--azul); font-size: 1.2rem; margin: 32px 0 12px; text-align: center; }
+.mini { max-width: 200px; display: inline-block; margin: 0 0 0 10px; }
+.lista li select { margin-left: 8px; }
